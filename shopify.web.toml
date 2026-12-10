@@ -1,0 +1,8 @@
+name = "BRIX COD"
+roles = ["frontend", "backend"]
+webhooks_path = "/webhooks/app/uninstalled"
+
+[commands]
+predev = "node scripts/prisma-generate.mjs"
+# scripts/dev.mjs: session database, the two local PHP servers, then react-router dev.
+dev = "node scripts/dev.mjs"

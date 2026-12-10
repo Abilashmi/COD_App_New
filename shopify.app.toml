@@ -1,0 +1,50 @@
+# Standalone BRIX COD test app.
+#
+# Linked to the DEVELOPMENT app "Customprinter1" (the same dev app brix-bundle-packs
+# uses), on the dev store cartstoreviewer.myshopify.com.
+# - Run only one project's `shopify app dev` at a time: each run replaces the
+#   app's dev preview (extensions, scopes, URLs) with that project's own.
+# - Never run `shopify app deploy` from here. It would release these COD
+#   extensions and settings as Customprinter1's live version.
+
+client_id = "1cff28b6ea71f0a392962db10d4ea39e"
+name = "Customprinter1"
+application_url = "https://example.com"
+embedded = true
+
+[build]
+automatically_update_urls_on_dev = true
+dev_store_url = "cartstoreviewer.myshopify.com"
+
+[webhooks]
+api_version = "2026-07"
+
+  [[webhooks.subscriptions]]
+  topics = [ "app/uninstalled" ]
+  uri = "/webhooks/app/uninstalled"
+
+  [[webhooks.subscriptions]]
+  topics = [ "app/scopes_update" ]
+  uri = "/webhooks/app/scopes_update"
+
+  [[webhooks.subscriptions]]
+  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
+  uri = "/webhooks/compliance"
+
+[access_scopes]
+# What the COD module calls: draft orders (pricing + placing COD orders), orders
+# (dashboard list, COD tag, COD fee via order edit), discounts (prepaid offer,
+# one-time codes), payment customizations (Partial COD rule), products.
+# write_app_proxy: Shopify requires it for an app with an [app_proxy].
+scopes = "read_products,read_discounts,write_discounts,read_orders,write_orders,write_order_edits,write_draft_orders,write_payment_customizations,write_app_proxy"
+
+[auth]
+redirect_urls = [ "https://example.com/api/auth" ]
+
+# The storefront (brix_cod.js) reaches the local PHP backend through this proxy:
+# https://<store>/apps/brix-cod/* -> <app url>/cod-proxy/* (app/routes/cod-proxy.$.jsx).
+# `shopify app dev` swaps in the tunnel host and keeps the /cod-proxy path.
+[app_proxy]
+url = "https://example.com/cod-proxy"
+prefix = "apps"
+subpath = "brix-cod"

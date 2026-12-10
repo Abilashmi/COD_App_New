@@ -1,0 +1,60 @@
+{%- comment -%}
+  BRIX COD test app embed: loads only the COD sheet (brix_cod.js).
+
+  Differences from BRIX Convert's "BRIX Cart & Combo" embed:
+  - No BRIX Cart Drawer here, so the COD button goes next to the theme's own
+    cart drawer Checkout and on product pages. "Pay online" goes where the
+    merchant chose (COD → Customize → Pay online: Shopify, Shiprocket,
+    Razorpay Magic Checkout or GoKwik; Auto = the theme's own Checkout button).
+  - brix_checkout.js (a copy of BRIX Convert's cart-drawer asset) hands the
+    cart to Shiprocket or GoKwik for that; brix_cod.js calls window.BrixCheckout.
+  - data-php="/apps/brix-cod": the storefront reaches the local PHP backend
+    through this app's App Proxy (app/routes/cod-proxy.$.jsx), not int.thebrix.io.
+  - COD analytics (new): brix_cod.js fires a DOM event at each step of the COD
+    popup (brix:cod:track) and for product page payment choices
+    (brix:payment:track). The listener below counts them in this app's own
+    database (php/cod_events.php), only when the shopper allows analytics.
+{%- endcomment -%}
+{% if shop.permanent_domain != blank %}
+  <script>
+    window.__brixCartDrawerActive = false;
+    window.__brixShiprocket = false;
+    (function () {
+      var URL = '/apps/brix-cod/cod_events.php';
+      var POPUP = { begin_checkout: 'popup_opened', otp_verified: 'otp_verified', add_shipping_info: 'address_added', add_payment_info: 'payment_step', purchase: 'order_placed' };
+      var PRODUCT = { brix_payment_method_viewed: 'payment_options_viewed', brix_payment_method_selected: 'payment_method_selected', brix_prepaid_offer_viewed: 'prepaid_offer_viewed', brix_prepaid_offer_clicked: 'prepaid_offer_clicked' };
+      function analyticsAllowed() {
+        var p = window.Shopify && window.Shopify.customerPrivacy;
+        try { return !p || typeof p.analyticsProcessingAllowed !== 'function' || p.analyticsProcessingAllowed() !== false; } catch (e) { return true; }
+      }
+      function send(data) {
+        var body = JSON.stringify(data);
+        try { if (navigator.sendBeacon && navigator.sendBeacon(URL, new Blob([body], { type: 'application/json' }))) return; } catch (e) { /* fall back to fetch */ }
+        try { window.fetch(URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: true, credentials: 'same-origin' }); } catch (e) { /* never break the page */ }
+      }
+      document.addEventListener('brix:cod:track', function (e) {
+        var d = e.detail || {};
+        var event = POPUP[d.name];
+        if (!event || (d.consent && d.consent.analytics === false)) return;
+        var ga = d.ga4 || {};
+        send({ event: event, value: ga.value, currency: ga.currency });
+      });
+      document.addEventListener('brix:payment:track', function (e) {
+        var d = e.detail || {};
+        var event = PRODUCT[d.event];
+        if (!event || !analyticsAllowed()) return;
+        send({ event: event, detail: String(d.payment_method || d.methods || '').toLowerCase().slice(0, 32) });
+      });
+    })();
+  </script>
+  <script src="{{ 'brix_checkout.js' | asset_url }}" defer></script>
+  <script src="{{ 'brix_cod.js' | asset_url }}" data-php="/apps/brix-cod" data-shop="{{ shop.permanent_domain }}" data-currency="{{ shop.currency }}"{% if product %} data-product-collections="{{ product.collections | map: 'id' | join: ',' }}"{% endif %} defer></script>
+{% endif %}
+{% schema %}
+{
+  "name": "BRIX COD (test)",
+  "target": "body",
+  "enabled_on": { "templates": ["*"] },
+  "settings": []
+}
+{% endschema %}

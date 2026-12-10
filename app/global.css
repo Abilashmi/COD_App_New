@@ -1,0 +1,991 @@
+:root {
+  --brand-blue: #1a9de0;
+  --brand-green: #2ecc71;
+  --brand-gradient: linear-gradient(135deg, #1a9de0, #2ecc71);
+  --app-black: #1a1a1a;
+  --app-white: #ffffff;
+  --app-bg: #f6f6f7;
+  --app-accent: #000000;
+  --app-gray: #4a4a4a;
+  --app-light-gray: #f1f1f1;
+  --app-border: #e1e3e5;
+  --font-default: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+
+  --ui-font-size-sm: 12px;
+  --ui-font-size-md: 13px;
+  --ui-font-size-lg: 15px;
+  --ui-font-size-xl: 19px;
+  --ui-font-size-2xl: 25px;
+
+  /* Standardized scale mappings */
+  --ui-font-size-xs: var(--ui-font-size-sm);
+  --ui-font-size-3xl: 36px;
+
+  --ui-line-height-tight: 1.3;
+  --ui-line-height-base: 1.45;
+
+  --ui-space-1: 3px;
+  --ui-space-2: 6px;
+  --ui-space-3: 10px;
+  --ui-space-4: 14px;
+  --ui-space-5: 18px;
+  --ui-space-6: 22px;
+
+  --ui-radius-sm: 6px;
+  --ui-radius-md: 10px;
+  --ui-shadow-soft: 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+body {
+  background-color: var(--app-bg) !important;
+  font-family: var(--font-default) !important;
+  font-size: var(--ui-font-size-md) !important;
+  line-height: var(--ui-line-height-base);
+  color: #202223;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 0;
+  font-weight: 700;
+}
+
+h1 {
+  font-size: var(--ui-font-size-2xl);
+}
+
+h2 {
+  font-size: var(--ui-font-size-xl);
+}
+
+h3 {
+  font-size: var(--ui-font-size-lg);
+}
+
+p {
+  font-size: var(--ui-font-size-md);
+}
+
+.Polaris-Page {
+  max-width: 1440px;
+}
+
+.Polaris-Card {
+  background: var(--app-white) !important;
+  border: 1px solid var(--app-border) !important;
+  box-shadow: var(--ui-shadow-soft) !important;
+  border-radius: var(--ui-radius-md) !important;
+  overflow: hidden !important;
+}
+
+.Polaris-Text--heading2xl,
+.Polaris-Text--headingXl {
+  font-size: var(--ui-font-size-2xl) !important;
+  line-height: var(--ui-line-height-tight) !important;
+}
+
+.Polaris-Text--headingLg {
+  font-size: var(--ui-font-size-xl) !important;
+  line-height: var(--ui-line-height-tight) !important;
+}
+
+.Polaris-Text--headingMd {
+  font-size: var(--ui-font-size-lg) !important;
+  line-height: var(--ui-line-height-tight) !important;
+}
+
+.Polaris-Text--headingSm {
+  font-size: var(--ui-font-size-md) !important;
+  line-height: var(--ui-line-height-tight) !important;
+}
+
+.Polaris-Text--bodyMd {
+  font-size: var(--ui-font-size-md) !important;
+  line-height: var(--ui-line-height-base) !important;
+}
+
+.Polaris-Text--bodySm,
+.Polaris-Label__Text,
+.Polaris-TextField__Input {
+  font-size: var(--ui-font-size-sm) !important;
+}
+
+.Polaris-Button {
+  min-height: 28px !important;
+  padding: 5px 14px !important;
+  border-radius: var(--ui-radius-sm) !important;
+  font-size: var(--ui-font-size-sm) !important;
+  font-weight: 600 !important;
+}
+
+/* :not(:disabled) so a disabled primary button doesn't get the forced
+   solid-black background below — otherwise disabled Save/Configure
+   buttons look identical to enabled ones across every page. */
+.Polaris-Button--variantPrimary:not(:disabled) {
+  background: #111213 !important;
+  box-shadow: none !important;
+}
+
+/* Polaris's own disabled-button colors come from CSS custom properties
+   (--pc-button-bg_disabled etc.) that aren't resolving in this app's setup,
+   so removing the override above just left disabled primary buttons with no
+   visible background at all rather than an obvious grey. Set it explicitly. */
+.Polaris-Button--variantPrimary:disabled,
+.Polaris-Button--variantPrimary[disabled] {
+  background: #d3d3d3 !important;
+  color: #8a8a8a !important;
+  box-shadow: none !important;
+  cursor: not-allowed !important;
+}
+
+.Polaris-FormLayout {
+  gap: var(--ui-space-3);
+}
+
+.Polaris-FormLayout__Item {
+  margin-top: var(--ui-space-3) !important;
+}
+
+.unique-table-wrapper .Polaris-IndexTable__TableRow {
+  border-bottom: 1px solid #eef1f4 !important;
+  background: #fff !important;
+}
+
+.unique-table-wrapper .Polaris-IndexTable__TableCell {
+  padding-top: 12px !important;
+  padding-bottom: 12px !important;
+}
+
+/* Animations */
+@keyframes stripe-move {
+  0% {
+    background-position: 0 0;
+  }
+
+  100% {
+    background-position: 40px 0;
+  }
+}
+
+.stripe-animate {
+  animation: stripe-move 2s linear infinite;
+}
+
+/* Override Saved Templates cards */
+.template-slider-item {
+  background: #1a1a1a !important;
+  color: #fff !important;
+  border-radius: 12px;
+  padding: 4px;
+}
+
+.template-slider-item .Polaris-Card {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.template-slider-item h3,
+.template-slider-item .Polaris-Text,
+.template-slider-item .Polaris-Badge {
+  color: #fff !important;
+}
+
+.template-slider-item .Polaris-Badge {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+}
+
+/* Device-accurate preview shell styles for the Combo Forge builder
+   (app.bundles.customize.jsx) live entirely in that route's own <style>
+   block, scoped and kept in sync with its JS-computed scale values —
+   do not redefine .preview-stage/.preview-viewport/.preview-scale-*
+   or .customize-layout-grid here, a stale duplicate previously fought the
+   route's rules for cascade priority and caused inconsistent clipping. */
+
+.template-status-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+.template-status-icon {
+  width: 20px;
+}
+
+.template-status-badge {
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: var(--ui-font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.customize-top-gap {
+  margin-bottom: 10px;
+}
+
+.customize-left-sticky {
+  position: sticky;
+  top: 16px;
+  z-index: 10;
+}
+
+.customize-section-gap {
+  margin-top: 10px;
+}
+
+.customize-preview-toggle {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.plans-horizontal-container {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.plan-card {
+  position: relative;
+}
+
+.plan-card-highlight .Polaris-Card {
+  border-color: #cdd8ff !important;
+}
+
+.plan-recommended-badge {
+  position: absolute;
+  top: -8px;
+  right: 12px;
+  background: #111213;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 4px 8px;
+  border-radius: 999px;
+}
+
+@media (max-width: 1280px) {
+  .plans-horizontal-container {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .Polaris-Page {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .customize-left-sticky {
+    position: static;
+    top: auto;
+  }
+
+  .plans-horizontal-container {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Redesigned Merchant Insights Styles */
+.insights-dashboard {
+  --insights-bg: #f8faf9;
+  --insights-card-bg: #ffffff;
+  --insights-accent-green: #006241;
+  --insights-light-green: #e6f0ed;
+  --insights-red: #d72c0d;
+  --insights-text-main: #1a1a1a;
+  --insights-text-sub: #6d7175;
+  --insights-border: #e1e3e5;
+  --insights-radius: 12px;
+  --insights-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+
+  background-color: var(--insights-bg);
+  min-height: 100vh;
+  padding: 24px;
+  color: var(--insights-text-main);
+}
+
+.insights-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+}
+
+.insights-header h1 {
+  font-size: var(--ui-font-size-2xl);
+  font-weight: 700;
+  margin: 0;
+}
+
+.insights-controls {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.insights-search {
+  position: relative;
+  width: 250px;
+}
+
+.insights-search input {
+  width: 100%;
+  padding: 8px 12px 8px 36px;
+  border-radius: 8px;
+  border: 1px solid var(--insights-border);
+  background-color: #f1f3f2;
+  font-size: 14px;
+  outline: none;
+}
+
+.insights-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--insights-text-sub);
+  display: flex;
+  align-items: center;
+}
+
+.insights-settings-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--insights-accent-green);
+  display: flex;
+  align-items: center;
+}
+
+.insights-top-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.insights-metric-card {
+  background: var(--insights-card-bg);
+  padding: 20px;
+  border-radius: var(--insights-radius);
+  box-shadow: var(--insights-shadow);
+  border-left: 4px solid var(--insights-accent-green);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 140px;
+}
+
+.insights-metric-card.warning {
+  border-left-color: var(--insights-red);
+}
+
+.insights-metric-card .label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--insights-text-sub);
+  margin-bottom: 12px;
+  letter-spacing: 0.5px;
+}
+
+.insights-metric-card .value {
+  font-size: var(--ui-font-size-2xl);
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+
+.insights-metric-card .sub-info {
+  font-size: 11px;
+  color: var(--insights-text-sub);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1;
+}
+
+.insights-metric-card .sub-info .Polaris-Icon {
+  margin-top: -1px;
+}
+
+.insights-metric-card.warning .sub-info {
+  color: var(--insights-red);
+}
+
+.ai-usage-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+}
+
+.circular-progress-container {
+  position: relative;
+  width: 60px;
+  height: 60px;
+}
+
+.circular-progress-svg {
+  transform: rotate(-90deg);
+}
+
+.circular-progress-bg {
+  fill: none;
+  stroke: #eee;
+  stroke-width: 6;
+}
+
+.circular-progress-bar {
+  fill: none;
+  stroke: var(--insights-accent-green);
+  stroke-width: 6;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.5s ease;
+}
+
+.circular-progress-text {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.insights-secondary-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.insights-secondary-card {
+  background: var(--insights-card-bg);
+  padding: 16px;
+  border-radius: var(--insights-radius);
+  box-shadow: var(--insights-shadow);
+  border-left: 2px solid var(--insights-accent-green);
+}
+
+.insights-secondary-card .label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--insights-text-sub);
+  margin-bottom: 4px;
+}
+
+.insights-secondary-card .value {
+  font-size: var(--ui-font-size-lg);
+  font-weight: 700;
+}
+
+.insights-main-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+
+.insights-chart-card {
+  background: var(--insights-card-bg);
+  padding: 24px;
+  border-radius: var(--insights-radius);
+  box-shadow: var(--insights-shadow);
+}
+
+.insights-side-column {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.insights-side-card {
+  background: var(--insights-card-bg);
+  padding: 20px;
+  border-radius: var(--insights-radius);
+  box-shadow: var(--insights-shadow);
+}
+
+.insights-side-card .card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.insights-side-card h3 {
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin: 0;
+}
+
+.ranked-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+}
+
+.rank-badge {
+  width: 24px;
+  height: 24px;
+  background: var(--insights-light-green);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--insights-accent-green);
+  margin-right: 12px;
+}
+
+.discount-usage-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.usage-pill {
+  background: #fdf2f2;
+  color: #df2c2c;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.insights-table-card {
+  background: var(--insights-card-bg);
+  padding: 24px;
+  border-radius: var(--insights-radius);
+  box-shadow: var(--insights-shadow);
+}
+
+.custom-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--insights-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.custom-table thead {
+  background-color: #f1f4f3;
+}
+
+.custom-table th {
+  text-align: left;
+  padding: 14px 16px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--insights-text-sub);
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid var(--insights-border);
+}
+
+.custom-table tbody tr {
+  transition: background-color 0.2s ease;
+}
+
+.custom-table tbody tr:hover {
+  background-color: #f8faf9;
+}
+
+.custom-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.custom-table td {
+  padding: 14px 16px;
+  font-size: 13px;
+  color: var(--insights-text-main);
+  border-bottom: 1px solid #f0f2f1;
+}
+
+.table-template-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+
+.template-icon {
+  width: 20px;
+  height: 20px;
+  background: var(--insights-light-green);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--insights-accent-green);
+}
+
+.status-badge {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  display: inline-block;
+  border: 1px solid transparent;
+}
+
+.status-badge.green {
+  background: #e6f7ef;
+  color: #006241;
+  border-color: #c9e8da;
+}
+
+.status-badge.blue {
+  background: #e7f2ff;
+  color: #005bd3;
+  border-color: #cfe4ff;
+}
+
+.status-badge.gray {
+  background: #f1f3f2;
+  color: #6d7175;
+  border-color: #e1e3e5;
+}
+
+/* Custom Horizontal Bars */
+.bar-container {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 16px;
+}
+
+.bar-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.bar-bg {
+  width: 100%;
+  height: 8px;
+  background: #f1f3f2;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  background: var(--insights-accent-green);
+  border-radius: 4px;
+}
+
+.bar-fill.gradient-1 {
+  background: #006241;
+}
+
+.bar-fill.gradient-2 {
+  background: #1b8a5e;
+}
+
+.bar-fill.gradient-3 {
+  background: #4cae81;
+}
+
+.bar-fill.gradient-4 {
+  background: #8cd1b3;
+}
+
+@media (max-width: 1024px) {
+
+  .insights-top-row,
+  .insights-secondary-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .insights-main-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .insights-dashboard {
+    padding: 16px;
+  }
+
+  .insights-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  .insights-search {
+    width: 100%;
+  }
+
+  .insights-top-row,
+  .insights-secondary-row {
+    grid-template-columns: 1fr;
+  }
+
+  .insights-metric-card {
+    min-height: auto;
+  }
+
+  .insights-table-card {
+    padding: 12px;
+  }
+
+  .table-template-name {
+    min-width: 160px;
+  }
+}
+
+.insights-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.template-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr) !important;
+  gap: 32px;
+  margin-top: 32px;
+  margin-bottom: 40px;
+  max-width: 1800px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+@media (max-width: 768px) {
+  .template-picker-grid {
+    grid-template-columns: 1fr !important;
+    gap: 20px;
+  }
+}
+
+/* Shopify's admin draws its own "Work with Sidekick" bar over the bottom
+   centre of the app's frame (about the bottom 64px). Nothing inside the app
+   can sit above it, so the Brix AI bar (BrixBar) stays clear of that strip:
+   - --brix-sidekick-space: the strip to leave free (Sidekick's bar + a gap);
+     the Cart Editor sidebar keeps it under its inline BrixBar.
+   - --brix-bar-bottom: the floating BrixBar's distance from the bottom.
+   - --brix-bar-clearance: space pages keep at their end so the floating
+     BrixBar never covers the last field (bar bottom + its height + a gap).
+   Inline styles repeat these numbers as var() fallbacks for pages rendered
+   without this stylesheet (test harnesses). */
+:root {
+  --brix-sidekick-space: 80px;
+  --brix-bar-bottom: var(--brix-sidekick-space);
+  --brix-bar-clearance: 160px;
+}
+
+/* Notifications (Polaris toasts: "Saved", "Settings saved!" …) show at the
+   top centre of the app, on every page. Polaris puts them at the bottom,
+   where they sat under the floating Brix AI bar (BrixBar, z-index 9998) and
+   under Shopify's own AI bar, which the admin draws over the bottom of the
+   app's frame (no z-index inside the app can beat that). Polaris stacks
+   toasts upward: ToastManager sets --pc-toast-manager-translate-y-in to
+   -(toast height + stacking offset) on each one. These rules mirror it: the
+   newest toast's top edge sits at the top, older ones peek out below it, and
+   a toast slides in from above. Selectors use two classes so they win over
+   Polaris's own whatever order the stylesheets load in. */
+.Polaris-Frame-ToastManager {
+  top: 16px;
+  bottom: auto !important;
+  z-index: 2147483000 !important;
+}
+.Polaris-Frame-ToastManager .Polaris-Frame-ToastManager__ToastWrapper,
+.Polaris-Frame-ToastManager .Polaris-Frame-ToastManager__ToastWrapper--enter {
+  transform: translateY(calc(-100% - 24px)) scale(var(--pc-toast-manager-scale-out));
+}
+.Polaris-Frame-ToastManager .Polaris-Frame-ToastManager--toastWrapperEnterDone {
+  transform: translateY(calc(-1 * var(--pc-toast-manager-translate-y-in) - 100%)) scale(var(--pc-toast-manager-scale-in));
+}
+.Polaris-Frame-ToastManager .Polaris-Frame-ToastManager__ToastWrapper--exit {
+  transform: translateY(calc(-100% - 24px)) scale(var(--pc-toast-manager-scale-out));
+}
+
+/* Same conflict as the toast fix above, but for Polaris Modals: the
+   "Help and Support" launcher (.ktt10-btn, forced to z-index 9999 further
+   below) sits above Polaris's own modal stacking context
+   (--p-z-index-11, well under 9999), so a modal whose footer buttons land
+   near the widget's fixed bottom-right position gets its Save/primary
+   action covered by the widget (confirmed on the FBT Configuration modal
+   once it was widened enough to reach that corner). Raising the modal's
+   outer container — not just the dialog box — keeps the backdrop and
+   dialog in the same stacking context, above the widget, everywhere in
+   the app, not just this one modal.
+   NOTE: targets @shopify/polaris 13.9.5's compiled (hashed) class name —
+   may need updating after a Polaris upgrade. */
+.Polaris-Modal-Dialog__Container_13mbo {
+  z-index: 10002 !important;
+}
+
+/* Belt-and-braces version of the fix above: raising the modal's own
+   z-index didn't actually clear the widget in testing — Polaris's Frame
+   root (which the modal portals through) likely sits inside its own
+   ancestor stacking context, so no z-index on a descendant can ever climb
+   past a sibling appended straight to <body> like the widget is. Simplest
+   reliable fix: hide the widget outright while any Polaris modal is open,
+   keyed off role="dialog"/aria-modal="true" — Polaris always sets both on
+   every Modal (confirmed in Dialog.esnext), so unlike the hashed class
+   name above this doesn't depend on a specific Polaris build/version. */
+body:has([aria-modal="true"][role="dialog"]) .ktt10-btn {
+  display: none !important;
+}
+
+/* Thin top progress bar shown during in-app route transitions (see
+   app.jsx's useNavigation hookup) — without it, a slow child-route loader
+   leaves the previous page frozen on screen with no feedback until it
+   snaps to the new page, which reads as a glitch. */
+/* Page-loading indicator (app.jsx): a round black spinner on a small white
+   circle in the middle of the screen. Clicks pass through it, and the short
+   delay keeps instant page switches from flashing it. */
+.route-loader {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 10001;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px #e3e3e3, 0 10px 30px -10px rgba(0, 0, 0, 0.3);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  opacity: 0;
+  animation: route-loader-in 0.2s ease-out 0.15s forwards;
+}
+
+.route-loader-ring {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid #ececec;
+  border-top-color: #1a1a1a;
+  animation: route-loader-spin 0.8s linear infinite;
+}
+
+@keyframes route-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes route-loader-in {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-loader-ring {
+    animation-duration: 1.6s;
+  }
+}
+
+.premium-customize-btn {
+  padding: 10px 24px !important;
+  border-radius: 8px !important;
+  background: #000000 !important;
+  color: #ffffff !important;
+  font-weight: 600 !important;
+  min-height: 40px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: none !important;
+}
+
+/* ------------------------------------------------------------------ *
+ * Zingbot (ktt10) support widget — fit-and-finish overrides.
+ * Zingbot injects its own plugin.css at runtime with !important on
+ * every rule, and it loads *after* this file, so each override here
+ * needs both !important and an extra `body ` prefix (the widget is
+ * appended to <body>) to win the cascade. See root.jsx for the loader.
+ * ------------------------------------------------------------------ */
+
+/* Launcher: a labelled pill ("Help and Support") in Brix brand blue
+   instead of Zingbot's round icon button. The <img> stays in the DOM
+   (hidden) — the label is a ::after so no JS is needed. Stacks above
+   BrixBar, which sits at z-index 9998. */
+body .ktt10-btn {
+  width: auto !important;
+  height: 44px !important;
+  padding: 0 20px !important;
+  bottom: 20px !important;
+  right: 20px !important;
+  border-radius: 999px !important;
+  background-color: var(--kttPrimaryColor, var(--brand-blue)) !important;
+  color: #fff !important;
+  font-family: var(--font-default) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.2px !important;
+  box-shadow: 0 6px 20px rgba(26, 157, 224, 0.32),
+              0 2px 6px rgba(0, 0, 0, 0.12) !important;
+  z-index: 9999 !important;
+}
+
+body .ktt10-btn img {
+  display: none !important;
+}
+
+body .ktt10-btn::after {
+  content: "Help and Support";
+  white-space: nowrap;
+}
+
+body .ktt10-btn:hover {
+  transform: translateY(-2px) !important;
+  box-shadow: 0 10px 28px rgba(26, 157, 224, 0.4),
+              0 3px 8px rgba(0, 0, 0, 0.16) !important;
+}
+
+/* Chat panel: a compact 320px, anchored bottom-right, never taller than
+   the embedded-app iframe. Zingbot's default (370px wide, 80vh / 600px
+   tall, bottom:90px) overflowed the top of the iframe so it opened
+   clipped. A percentage width isn't used here because it resolves
+   against the full browser width, not the app panel, so 25% still read
+   as ~370px+ on wide monitors. */
+body .ktt10-flt {
+  right: 20px !important;
+  bottom: 76px !important;
+  width: 320px !important;
+  min-width: 0 !important;
+  max-width: calc(100vw - 32px) !important;
+  height: min(620px, calc(100vh - 100px)) !important;
+  max-height: calc(100vh - 100px) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18),
+              0 4px 12px rgba(0, 0, 0, 0.10) !important;
+  z-index: 10000 !important;
+}
+
+/* Only collapse to near-full-width on a genuinely narrow screen. Do NOT
+   key this off height — the embedded admin iframe is often <520px tall,
+   which was matching Zingbot's own `max-height: 520px` breakpoint and
+   blowing the panel back out to full width. */
+@media (max-width: 480px) {
+  body .ktt10-flt {
+    right: 12px !important;
+    left: 12px !important;
+    width: auto !important;
+  }
+}
+
