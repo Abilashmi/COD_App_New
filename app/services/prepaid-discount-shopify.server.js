@@ -17,7 +17,7 @@
  * php_backend/cod_storefront.php), so shoppers are never promised a discount
  * Shopify won't give.
  */
-import { excludedCollectionIds, excludedProductIds, prepaidDiscountLive, prepaidShowOnly, prepaidUsable } from '../utils/product-payment.shared.js';
+import { excludedCollectionIds, excludedProductIds, prepaidDiscountLive, prepaidShowOnly, prepaidType, prepaidUsable } from '../utils/product-payment.shared.js';
 
 export const PREPAID_FUNCTION_HANDLE = 'brix-prepaid-discount';
 export const PREPAID_DISCOUNT_TITLE = 'BRIX Prepaid Discount';
@@ -33,18 +33,6 @@ export function buildPrepaidVariables(settings) {
 }
 
 const varsMetafield = (variables) => ({ namespace: '$app', key: PREPAID_VARS_KEY, type: 'json', value: JSON.stringify(variables) });
-
-/**
- * What BRIX's discount combines with. Always product discounts (Packs, free
- * gifts) and free shipping. Other order discounts (a 15% code) only when the
- * merchant ticks "Combine with other discounts"; otherwise Shopify keeps the
- * better of the two. The other discount must allow order discounts too.
- * (The Shiprocket one-time code, prepaid-code.server.js, never combines with
- * order discounts either way: there the code and this discount would both apply.)
- */
-export function prepaidCombinesWith(settings) {
-  return { productDiscounts: true, orderDiscounts: settings?.productPayment?.prepaid?.combineDiscounts === true, shippingDiscounts: true };
-}
 
 async function writePrepaidVariables(admin, discountId, variables) {
   const data = await gql(admin, `#graphql
@@ -66,15 +54,19 @@ async function gql(admin, query, variables) {
 export function buildPrepaidConfig(settings, { currencyCode = null, planLive = false } = {}) {
   const pp = settings?.productPayment;
   const live = prepaidDiscountLive(pp, planLive);
+  const fixed = live && prepaidType(pp.prepaid) === 'fixed';
   return {
     version: 1,
     enabled: live,
-    percent: live ? Number(pp.prepaid.percent) : 0,
+    // A fixed offer carries type + amount (only then, so a percentage config
+    // is byte-for-byte what it was) and no percentage.
+    percent: live && !fixed ? Number(pp.prepaid.percent) : 0,
+    ...(fixed ? { type: 'fixed', amount: Number(pp.prepaid.amount) } : {}),
     minSubtotal: live ? Number(pp.prepaid.minSubtotal) || 0 : 0,
     currency: currencyCode,
     title: live ? pp.prepaid.title : '',
     // Only when set, so a config without a cap is exactly what it was.
-    ...(live && Number(pp.prepaid.maxDiscount) > 0 ? { maxDiscount: Number(pp.prepaid.maxDiscount) } : {}),
+    ...(live && !fixed && Number(pp.prepaid.maxDiscount) > 0 ? { maxDiscount: Number(pp.prepaid.maxDiscount) } : {}),
     // Products left out one by one (numeric ids); only when set, like the cap.
     ...(live && excludedProductIds(pp.prepaid).length ? { excludedProducts: excludedProductIds(pp.prepaid) } : {}),
   };
@@ -149,46 +141,37 @@ async function activatePrepaidDiscount(admin, id, oldStatus) {
   }
 }
 
-/**
- * "Combine with other discounts" changed: update what BRIX's existing discount
- * combines with. Never throws: false when Shopify refused (it keeps the old
- * combinations; the merchant can still change them in Shopify → Discounts).
- */
-async function updatePrepaidCombinations(admin, id, combinesWith) {
-  try {
-    const data = await gql(admin, `#graphql
-      mutation PrepaidDiscountCombinations($id: ID!, $discount: DiscountAutomaticAppInput!) {
-        discountAutomaticAppUpdate(id: $id, automaticAppDiscount: $discount) {
-          automaticAppDiscount { discountId }
-          userErrors { field message }
-        }
-      }`, { id, discount: { combinesWith } });
-    const errors = data?.discountAutomaticAppUpdate?.userErrors || [];
-    if (errors.length) throw new Error(errors[0].message);
-    return true;
-  } catch (error) {
-    console.error('[prepaid-discount] could not change what the discount combines with:', String(error?.message || error).slice(0, 300));
-    return false;
-  }
+/** BRIX's discount may combine with other ORDER discounts only when the merchant asked for it. */
+const combinesFor = (stack) => ({ productDiscounts: true, orderDiscounts: Boolean(stack), shippingDiscounts: true });
+
+/** Make the existing discount's "combines with order discounts" match the switch. Throws if Shopify refuses. */
+async function syncCombinesWith(admin, existing, stack) {
+  const now = existing.automaticDiscount.combinesWith;
+  // Not readable (older shape): treat as the old default, no stacking.
+  if (Boolean(now?.orderDiscounts) === Boolean(stack) && (now?.productDiscounts ?? true) && (now?.shippingDiscounts ?? true)) return;
+  const data = await gql(admin, `#graphql
+    mutation PrepaidDiscountCombine($id: ID!, $discount: DiscountAutomaticAppInput!) {
+      discountAutomaticAppUpdate(id: $id, automaticAppDiscount: $discount) {
+        automaticAppDiscount { discountId status }
+        userErrors { field message code }
+      }
+    }`, { id: existing.id, discount: { combinesWith: combinesFor(stack) } });
+  const errors = data?.discountAutomaticAppUpdate?.userErrors || [];
+  if (errors.length) throw new Error(`Could not change how the prepaid discount combines with other discounts: ${errors[0].message}`);
 }
 
-/** Create the automatic app discount that runs the Function, if it isn't there yet, and (re)write its input variables and combinations. */
-async function ensurePrepaidDiscount(admin, variables, combinesWith) {
+/** Create the automatic app discount that runs the Function, if it isn't there yet, and (re)write its input variables. */
+async function ensurePrepaidDiscount(admin, variables, { stack = false } = {}) {
   const existing = await findInstalledDiscount(admin);
   if (existing) {
     await writePrepaidVariables(admin, existing.id, variables);
-    const now = existing.automaticDiscount.combinesWith || {};
-    const combineFailed = now.orderDiscounts !== combinesWith.orderDiscounts
-      || now.productDiscounts !== combinesWith.productDiscounts
-      || now.shippingDiscounts !== combinesWith.shippingDiscounts
-      ? !(await updatePrepaidCombinations(admin, existing.id, combinesWith))
-      : false;
+    await syncCombinesWith(admin, existing, stack);
     const status = existing.automaticDiscount.status;
     // Deactivated in Shopify → Discounts (e.g. to switch it off there): the
     // BRIX switch is the one that counts, so switching prepaid on here makes
     // BRIX's own discount active again.
-    if (status && status !== 'ACTIVE') return { created: false, combineFailed, status: await activatePrepaidDiscount(admin, existing.id, status) };
-    return { created: false, combineFailed, status };
+    if (status && status !== 'ACTIVE') return { created: false, status: await activatePrepaidDiscount(admin, existing.id, status) };
+    return { created: false, status };
   }
   const data = await gql(admin, `#graphql
     mutation PrepaidDiscountCreate($discount: DiscountAutomaticAppInput!) {
@@ -202,9 +185,11 @@ async function ensurePrepaidDiscount(admin, variables, combinesWith) {
       functionHandle: PREPAID_FUNCTION_HANDLE,
       startsAt: new Date(Date.now() - 60_000).toISOString(),
       discountClasses: ['ORDER'],
-      // Stacks with product discounts (Packs, free gifts) and free shipping; with
-      // other order discounts only when the merchant chose it (prepaidCombinesWith).
-      combinesWith,
+      // Stacks with product discounts (Packs, free gifts) and free shipping;
+      // against another order discount (e.g. a 15% code) Shopify keeps the
+      // better one, unless the merchant switched "Combine with other
+      // discounts" on (the other discount must allow it too).
+      combinesWith: combinesFor(stack),
       metafields: [varsMetafield(variables)],
     },
   });
@@ -218,12 +203,17 @@ async function ensurePrepaidDiscount(admin, variables, combinesWith) {
   return { created: true, status: data.discountAutomaticAppCreate.automaticAppDiscount.status };
 }
 
+/** The offer as a short phrase for messages: "10%" or "100 INR". */
+const offerWord = (cfg) => (cfg?.type === 'fixed' ? `${Number(cfg.amount)}${cfg.currency ? ` ${cfg.currency}` : ''}` : `${cfg?.percent}%`);
+/** A fixed offer's extra runtime fields (nothing for a percentage, so those stay as they were). */
+const fixedFields = (cfg) => (cfg?.type === 'fixed' ? { type: 'fixed', amount: Number(cfg.amount) } : {});
+
 /** What the storefront may show: only a verified discount, with the numbers Shopify really has. */
 export function prepaidRuntime(result, config) {
   // Show only: the numbers the storefront shows; no discount of BRIX's.
-  if (result.showOnly) return { verified: false, showOnly: true, percent: config.percent, minSubtotal: config.minSubtotal, maxDiscount: config.maxDiscount || 0, currency: config.currency, excludedCollections: result.excludedCollections || [], excludedProducts: result.excludedProducts || [], state: result.state, at: new Date().toISOString() };
+  if (result.showOnly) return { verified: false, showOnly: true, ...fixedFields(config), percent: config.percent, minSubtotal: config.minSubtotal, maxDiscount: config.maxDiscount || 0, currency: config.currency, excludedCollections: result.excludedCollections || [], excludedProducts: result.excludedProducts || [], state: result.state, at: new Date().toISOString() };
   return result.verified
-    ? { verified: true, percent: config.percent, minSubtotal: config.minSubtotal, maxDiscount: config.maxDiscount || 0, currency: config.currency, excludedCollections: result.excludedCollections || [], excludedProducts: result.excludedProducts || [], state: result.state, at: new Date().toISOString() }
+    ? { verified: true, ...fixedFields(config), percent: config.percent, minSubtotal: config.minSubtotal, maxDiscount: config.maxDiscount || 0, currency: config.currency, excludedCollections: result.excludedCollections || [], excludedProducts: result.excludedProducts || [], state: result.state, at: new Date().toISOString() }
     : { verified: false, state: result.state, at: new Date().toISOString() };
 }
 
@@ -252,10 +242,10 @@ export async function syncPrepaidDiscount(admin, settings, { currencyCode = null
       // enabled: false); the storefront only shows the prepaid price.
       if (prepaidShowOnly(settings.productPayment, planLive)) {
         const p = settings.productPayment.prepaid;
-        const shown = { percent: Number(p.percent), minSubtotal: Number(p.minSubtotal) || 0, maxDiscount: Number(p.maxDiscount) || 0, currency: currencyCode, title: p.title };
+        const shown = { ...(prepaidType(p) === 'fixed' ? { type: 'fixed', amount: Number(p.amount) } : {}), percent: prepaidType(p) === 'fixed' ? 0 : Number(p.percent), minSubtotal: Number(p.minSubtotal) || 0, maxDiscount: prepaidType(p) === 'fixed' ? 0 : Number(p.maxDiscount) || 0, currency: currencyCode, title: p.title };
         return {
           ok: true, verified: false, showOnly: true, state: 'show_only',
-          message: `Shoppers see the ${shown.percent}% prepaid price, but BRIX creates no discount: your checkout (e.g. Shiprocket) has to give it.${stillThere}`,
+          message: `Shoppers see the ${offerWord(shown)} prepaid price, but BRIX creates no discount: your checkout (e.g. Shiprocket) has to give it.${stillThere}`,
           config: shown, excludedCollections: excludedCollectionIds(p), excludedProducts: excludedProductIds(p),
         };
       }
@@ -265,8 +255,7 @@ export async function syncPrepaidDiscount(admin, settings, { currencyCode = null
       return { ok: true, verified: false, state: 'not_needed', message: `The prepaid discount is off${removal?.removed ? ` and ${PREPAID_DISCOUNT_TITLE} was removed from Shopify` : ''}.${stillThere}`, config };
     }
     const variables = buildPrepaidVariables(settings);
-    const combinesWith = prepaidCombinesWith(settings);
-    const discount = await ensurePrepaidDiscount(admin, variables, combinesWith);
+    const discount = await ensurePrepaidDiscount(admin, variables, { stack: settings.productPayment.prepaid.stackWithDiscounts === true });
     if (discount.status && discount.status !== 'ACTIVE') {
       return { ok: false, verified: false, state: 'inactive', message: `The prepaid discount is ${String(discount.status).toLowerCase()} in Shopify (Discounts → ${PREPAID_DISCOUNT_TITLE}).`, config };
     }
@@ -276,10 +265,7 @@ export async function syncPrepaidDiscount(admin, settings, { currencyCode = null
     const plural = (n, word) => `${n} excluded ${word}${n === 1 ? '' : 's'}`;
     const leftOut = [excludedProducts.length && plural(excludedProducts.length, 'product'), excludedCollections.length && plural(excludedCollections.length, 'collection')].filter(Boolean);
     const left = leftOut.length ? ` Not on ${leftOut.join(' or ')}.` : '';
-    const combine = discount.combineFailed
-      ? ` Shopify did not accept the "Combine with other discounts" change; you can set it in Shopify → Discounts → ${PREPAID_DISCOUNT_TITLE} → Combinations.`
-      : combinesWith.orderDiscounts ? ' It combines with other order discounts that allow it.' : '';
-    return { ok: true, verified: true, state: 'active', message: `The ${config.percent}% prepaid discount is active in Shopify checkout.${left}${combine}`, config, excludedCollections, excludedProducts };
+    return { ok: true, verified: true, state: 'active', message: `The ${offerWord(config)} prepaid discount is active in Shopify checkout.${left}${settings.productPayment.prepaid.stackWithDiscounts === true ? ' It can combine with your other discounts that allow it.' : ''}`, config, excludedCollections, excludedProducts };
   } catch (error) {
     if (error?.code === 'not_deployed') {
       return {

@@ -20,6 +20,9 @@
 //   { version: 1, enabled: true, percent: 10, minSubtotal: 0, currency: "INR", title: "Prepaid discount" }
 //   maxDiscount (optional, > 0): the most it takes off, in the shop currency;
 //   when X% would be more, it takes off exactly that amount instead.
+//   type: "fixed" + amount (> 0, shop currency): a set amount off the order
+//   instead of a percentage (never more than the paid lines come to, and only
+//   in the shop currency); a config without `type` is a percentage, as before.
 // Excluded collections come as the input variable $collectionIds (a metafield
 // on the discount, see shopify.extension.toml).
 
@@ -40,8 +43,12 @@ const marked = (attr) => attr != null && attr.value != null && String(attr.value
 export function cartLinesDiscountsGenerateRun(input) {
   const config = input?.shop?.metafield?.jsonValue;
   if (!config || typeof config !== 'object' || config.enabled !== true) return NONE;
+  const fixed = config.type === 'fixed';
   const percent = Number(config.percent);
-  if (!Number.isFinite(percent) || percent < 1 || percent > 50) return NONE;
+  const fixedAmount = Number(config.amount);
+  if (fixed) {
+    if (!Number.isFinite(fixedAmount) || fixedAmount <= 0) return NONE;
+  } else if (!Number.isFinite(percent) || percent < 1 || percent > 50) return NONE;
   const classes = input?.discount?.discountClasses;
   if (Array.isArray(classes) && !classes.includes('ORDER')) return NONE;
 
@@ -73,9 +80,9 @@ export function cartLinesDiscountsGenerateRun(input) {
   if (paid.length === 0) return NONE;
 
   const min = Number(config.minSubtotal) || 0;
-  const cap = Number(config.maxDiscount) || 0;
+  const cap = fixed ? 0 : Number(config.maxDiscount) || 0;
   let subtotal = 0;
-  if (min > 0 || cap > 0) {
+  if (min > 0 || cap > 0 || fixed) {
     let currency = null;
     for (const line of paid) {
       const amount = Number(line.cost?.subtotalAmount?.amount);
@@ -90,6 +97,23 @@ export function cartLinesDiscountsGenerateRun(input) {
   }
 
   const title = typeof config.title === 'string' && config.title.trim() ? config.title.trim().slice(0, 40) : 'Prepaid discount';
+  // A fixed amount: that much off, never more than the paid lines come to.
+  if (fixed) {
+    const amount = Math.min(fixedAmount, subtotal);
+    if (!(amount > 0)) return NONE;
+    return {
+      operations: [{
+        orderDiscountsAdd: {
+          candidates: [{
+            message: title,
+            targets: [{ orderSubtotal: { excludedCartLineIds: left } }],
+            value: { fixedAmount: { amount: (Math.round(amount * 100) / 100).toFixed(2) } },
+          }],
+          selectionStrategy: 'FIRST',
+        },
+      }],
+    };
+  }
   // Over the cap: exactly the cap off (a fixed amount on the same lines).
   const capped = cap > 0 && (subtotal * percent) / 100 > cap;
   return {

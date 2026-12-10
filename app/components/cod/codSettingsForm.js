@@ -9,7 +9,7 @@ import {
   DEFAULT_PREPAID_PROMPT, DEFAULT_COD_FORM, DEFAULT_SHEET_COLORS, COD_FORM_FIELDS, COD_CUSTOM_OPTIONS_MAX, sanitizeFormOrder,
 } from '../../utils/cod-checkout.shared.js';
 import {
-  DEFAULT_PRODUCT_PAYMENT, parsePrepaidPercent, parseMinSubtotal, PREPAID_PERCENT_MIN, PREPAID_PERCENT_MAX, PAY_HEX_RE,
+  DEFAULT_PRODUCT_PAYMENT, parsePrepaidPercent, parsePrepaidAmount, prepaidType, parseMinSubtotal, PREPAID_PERCENT_MIN, PREPAID_PERCENT_MAX, PAY_HEX_RE,
 } from '../../utils/product-payment.shared';
 
 /* ---------- COD fee ranges ---------- */
@@ -126,7 +126,7 @@ export function paymentForm(pp) {
     ...p,
     online: { ...p.online },
     cod: { ...p.cod },
-    prepaid: { ...p.prepaid, percent: String(p.prepaid.percent), minSubtotal: numText(p.prepaid.minSubtotal), maxDiscount: numText(p.prepaid.maxDiscount) },
+    prepaid: { ...p.prepaid, percent: String(p.prepaid.percent), amount: String(p.prepaid.amount ?? DEFAULT_PRODUCT_PAYMENT.prepaid.amount), minSubtotal: numText(p.prepaid.minSubtotal), maxDiscount: numText(p.prepaid.maxDiscount) },
     layout: { ...p.layout },
     appearance: { ...p.appearance },
   };
@@ -138,6 +138,7 @@ export function paymentSettings(pf) {
     prepaid: {
       ...pf.prepaid,
       percent: parsePrepaidPercent(pf.prepaid.percent) ?? pf.prepaid.percent,
+      amount: parsePrepaidAmount(pf.prepaid.amount) ?? pf.prepaid.amount,
       minSubtotal: parseMinSubtotal(pf.prepaid.minSubtotal) ?? pf.prepaid.minSubtotal,
       maxDiscount: parseMinSubtotal(pf.prepaid.maxDiscount) ?? pf.prepaid.maxDiscount,
     },
@@ -158,7 +159,9 @@ export const PAY_COLORS = [
 export function paymentErrors(pf) {
   const e = {};
   if (!pf) return e;
-  if (pf.prepaid.enabled && parsePrepaidPercent(pf.prepaid.percent) === null) {
+  if (pf.prepaid.enabled && prepaidType(pf.prepaid) === 'fixed') {
+    if (parsePrepaidAmount(pf.prepaid.amount) === null) e.ppAmount = 'Enter an amount of more than 0.';
+  } else if (pf.prepaid.enabled && parsePrepaidPercent(pf.prepaid.percent) === null) {
     e.ppPercent = `Enter a percentage from ${PREPAID_PERCENT_MIN} to ${PREPAID_PERCENT_MAX}.`;
   }
   if (parseMinSubtotal(pf.prepaid.minSubtotal) === null) e.ppMinSubtotal = 'Enter an amount of 0 or more, or leave it empty.';

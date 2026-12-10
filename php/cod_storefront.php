@@ -461,12 +461,17 @@ function cods_product_payment($s, $codLive) {
     $prepaid = null;
     $rt = is_array($s['_runtime']['prepaid'] ?? null) ? $s['_runtime']['prepaid'] : [];
     $percent = is_numeric($rt['percent'] ?? null) ? round((float)$rt['percent'], 2) : 0;
+    // A fixed amount off (shop currency) instead of a percentage, as Shopify verified on save.
+    $fixed = ($rt['type'] ?? '') === 'fixed';
+    $fixedAmount = $fixed && is_numeric($rt['amount'] ?? null) ? round((float)$rt['amount'], 2) : 0;
     // verified = BRIX's discount is active in Shopify; showOnly = "Create the
     // discount" is off: only the price is shown, the store's checkout gives it.
     $showOnly = ($rt['showOnly'] ?? false) === true;
-    if ((!$cardsOn || $onlineOn) && cods_bool($pre['enabled'] ?? null, false) && (($rt['verified'] ?? false) === true || $showOnly) && $percent >= 1 && $percent <= 50) {
+    if ((!$cardsOn || $onlineOn) && cods_bool($pre['enabled'] ?? null, false) && (($rt['verified'] ?? false) === true || $showOnly) && ($fixed ? ($fixedAmount > 0 && $fixedAmount <= 1000000) : ($percent >= 1 && $percent <= 50))) {
         $prepaid = [
-            'percent' => $percent,
+            'percent' => $fixed ? 0 : $percent,
+            // Only on a fixed offer, so a percentage offer is sent exactly as before.
+            ] + ($fixed ? ['type' => 'fixed', 'amount' => $fixedAmount] : []) + [
             'showOnly' => $showOnly,
             // The discount's name in the cart (the Function's message), so the
             // drawer can tell it apart and leave it out of the COD price.

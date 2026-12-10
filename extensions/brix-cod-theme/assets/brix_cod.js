@@ -1661,17 +1661,20 @@
   // What paying online saves on this order: the COD fee, plus the store's
   // prepaid discount (product page payment options) where the checkout gives
   // it (not Razorpay Magic Checkout, which runs its own offers). Worked out
-  // like the discount Function: paid lines, the minimum and the cap.
+  // like the discount Function: paid lines, the minimum and the cap (a fixed
+  // offer: its amount, never more than the lines; no cap).
   Sheet.prototype.prepaidSaving = function () {
     var q = this.quote || {};
     var saving = Number(q.codFee) > 0 ? Number(q.codFee) : 0;
     var pre = paymentValue && paymentValue.prepaid;
-    if (pre && Number(pre.percent) > 0 && payVia() !== 'razorpay' && (!pre.currency || !q.currency || pre.currency === q.currency)) {
+    var fixed = Boolean(pre) && pre.type === 'fixed';
+    var offered = fixed ? Number(pre.amount) > 0 : Boolean(pre) && Number(pre.percent) > 0;
+    if (offered && payVia() !== 'razorpay' && (!pre.currency || !q.currency || pre.currency === q.currency)) {
       var left = (Array.isArray(pre.excludedProducts) ? pre.excludedProducts : []).map(String);
       var base = (q.lines || []).reduce(function (sum, l) { return left.indexOf(String(l.productId)) !== -1 ? sum : sum + (Number(l.total) || 0); }, 0);
       if (base > 0 && !(pre.minSubtotal > 0 && base < pre.minSubtotal)) {
-        var off = Math.round(base * Number(pre.percent)) / 100;
-        if (pre.maxDiscount > 0 && off > pre.maxDiscount) off = Number(pre.maxDiscount);
+        var off = fixed ? Math.min(Number(pre.amount), base) : Math.round(base * Number(pre.percent)) / 100;
+        if (!fixed && pre.maxDiscount > 0 && off > pre.maxDiscount) off = Number(pre.maxDiscount);
         saving += off;
       }
     }
@@ -2873,6 +2876,8 @@
       return p._brixReward === 'true' || p._brixReward === true || p._brix_combo_id ? sum : sum + (Number(it.final_line_price) || 0);
     }, 0) / 100;
     if (!(base > 0) || (pre.minSubtotal > 0 && base < pre.minSubtotal)) return 0;
+    // A fixed offer: that amount, never more than the lines (no cap applies).
+    if (pre.type === 'fixed') return Math.min(Number(pre.amount) || 0, base);
     var saving = Math.round(base * Number(pre.percent)) / 100;
     if (pre.maxDiscount > 0 && saving > pre.maxDiscount) saving = pre.maxDiscount;
     return saving;
@@ -2916,7 +2921,9 @@
     if (!pre || !cart) return 0;
     var title = pre.title || 'Prepaid discount';
     return (cart.cart_level_discount_applications || []).reduce(function (sum, d) {
-      var mine = d.title === title || (!pre.title && d.value_type === 'percentage' && Number(d.value) === Number(pre.percent));
+      var mine = d.title === title || (!pre.title && (pre.type === 'fixed'
+        ? d.value_type === 'fixed_amount' && Number(d.value) === Number(pre.amount)
+        : d.value_type === 'percentage' && Number(d.value) === Number(pre.percent)));
       return mine ? sum + (Number(d.total_allocated_amount) || 0) : sum;
     }, 0) / 100;
   }
@@ -3935,7 +3942,7 @@
     var QUANTITY = 'quantity-input, .product-form__quantity, .quantity-selector, [data-quantity-selector], .product__quantity';
     // ASCII-only source (the script may be served without a charset): U+00B7 is " · ".
     var DOT = String.fromCharCode(0xb7);
-    var SAVE_SUFFIX = new RegExp('\\s*' + DOT + '\\s*Save\\s+[\\d.,]+\\s*%\\s*$', 'i');
+    var SAVE_SUFFIX = new RegExp('\\s*' + DOT + '\\s*Save\\s+[^\\d\\s]*\\s?[\\d.,]+\\s*%?\\s*$', 'i');
     var st = null; // the one product page's state
     var seq = 0;
 
@@ -3945,15 +3952,18 @@
     function pricing(unitPrice, quantity, prepaid, codFee, currencyMatches) {
       var qty = Math.max(1, Math.floor(Number(quantity)) || 1);
       var subtotal = round2((Number(unitPrice) || 0) * qty);
-      var percent = prepaid && Number(prepaid.percent) >= 1 && Number(prepaid.percent) <= 50 ? round2(prepaid.percent) : null;
+      var fixed = Boolean(prepaid) && prepaid.type === 'fixed';
+      var amount = fixed && Number(prepaid.amount) > 0 && Number(prepaid.amount) <= 1000000 ? round2(prepaid.amount) : null;
+      var percent = prepaid && !fixed && Number(prepaid.percent) >= 1 && Number(prepaid.percent) <= 50 ? round2(prepaid.percent) : null;
+      var offered = fixed ? amount !== null : Boolean(percent);
       var min = prepaid ? Number(prepaid.minSubtotal) || 0 : 0;
-      var cap = prepaid ? Number(prepaid.maxDiscount) || 0 : 0;
-      var minMet = (min > 0 || cap > 0) && !currencyMatches ? false : min > 0 ? subtotal >= min : true;
-      var qualifies = Boolean(percent) && subtotal > 0 && minMet;
-      var full = qualifies ? round2(subtotal * percent / 100) : 0;
+      var cap = prepaid && !fixed ? Number(prepaid.maxDiscount) || 0 : 0;
+      var minMet = (min > 0 || cap > 0 || fixed) && !currencyMatches ? false : min > 0 ? subtotal >= min : true;
+      var qualifies = offered && subtotal > 0 && minMet;
+      var full = qualifies ? (fixed ? Math.min(amount, subtotal) : round2(subtotal * percent / 100)) : 0;
       var savings = cap > 0 ? Math.min(full, round2(cap)) : full;
       return {
-        subtotal: subtotal, percent: percent, qualifies: qualifies, minMissing: Boolean(percent) && min > 0 && !minMet,
+        subtotal: subtotal, percent: percent, fixedAmount: fixed ? amount : null, qualifies: qualifies, minMissing: offered && min > 0 && !minMet,
         savings: savings, online: round2(subtotal - savings), cod: subtotal, codFee: round2(codFee), codTotal: round2(subtotal + (Number(codFee) || 0)),
       };
     }
@@ -3961,9 +3971,12 @@
     // Mirrors fillPaymentText.
     function fill(template, vars) {
       var pct = vars.percent != null ? String(Number(vars.percent)) : '';
+      var word = vars.discount ? String(vars.discount) : (pct ? pct + '%' : '');
+      var fixedWord = vars.percent == null && word !== '';
       return String(template || '')
-        .replace(/\{percent\}/g, pct)
-        .replace(/\{amount\}/g, vars.amount ? vars.amount : pct + '%')
+        .replace(fixedWord ? /\{percent\}%?/g : /\{percent\}/g, fixedWord ? word : pct)
+        .replace(/\{discount\}/g, word)
+        .replace(/\{amount\}/g, vars.amount ? vars.amount : word)
         .replace(/\{min\}/g, vars.min || '')
         .replace(/\{price\}/g, vars.price || '')
         .replace(/\s+/g, ' ')
@@ -3981,7 +3994,19 @@
           : {};
         return priceTags(b, values, st ? st.fmt : shopperMoney());
       }
-      return pr && pr.qualifies && prepaid && prepaid.showBadge ? b + ' ' + DOT + ' ' + bxT('storefront.cod.save_percent', 'Save {percent}%', { percent: Number(pr.percent) }) : b;
+      return pr && pr.qualifies && prepaid && prepaid.showBadge ? b + ' ' + DOT + ' ' + saveBadge(pr) : b;
+    }
+
+    // Analytics fields of the offer: its percentage, or the fixed amount.
+    function prepaidTrack(pr) {
+      return pr.fixedAmount != null ? { amount: Number(pr.fixedAmount) } : { percent: Number(pr.percent) };
+    }
+
+    // "Save 10%", or "Save ₹100" for a fixed offer.
+    function saveBadge(pr) {
+      return pr.fixedAmount != null
+        ? bxT('storefront.cod.save_amount', 'Save {amount}', { amount: (st ? st.fmt : shopperMoney())(pr.fixedAmount) })
+        : bxT('storefront.cod.save_percent', 'Save {percent}%', { percent: Number(pr.percent) });
     }
 
     function hex(value, fallback) { return HEX.test(value || '') ? value : fallback; }
@@ -4202,7 +4227,7 @@
       var pr = unit != null
         ? pricing(unit, sel.quantity, prepaid, codFee, Boolean(prepaid && prepaid.currency && prepaid.currency === active))
         // Price unknown: promise the percentage only when there's no minimum to check.
-        : { subtotal: null, percent: prepaid ? prepaid.percent : null, qualifies: Boolean(prepaid && !(prepaid.minSubtotal > 0)), minMissing: false, savings: 0, online: null, cod: null, codFee: codFee, codTotal: null };
+        : { subtotal: null, percent: prepaid && prepaid.type !== 'fixed' ? prepaid.percent : null, fixedAmount: prepaid && prepaid.type === 'fixed' ? Number(prepaid.amount) : null, qualifies: Boolean(prepaid && !(prepaid.minSubtotal > 0)), minMissing: false, savings: 0, online: null, cod: null, codFee: codFee, codTotal: null };
       var cod = codState(pr.subtotal);
       var shown = { online: Boolean(pp.online.enabled), cod: cod.shown };
       var method = st.method;
@@ -4216,7 +4241,7 @@
       var p = v.prepaid;
       if (!p || !st.pp.layout.showBanner) return null;
       // The minimum is in the shop currency (what the discount Function compares).
-      var vars = { percent: v.pr.percent, amount: v.pr.savings > 0 ? st.fmt(v.pr.savings) : '', min: shortMoney(p.currency || CURRENCY)(p.minSubtotal), price: v.pr.online != null ? st.fmt(v.pr.online) : '' };
+      var vars = { percent: v.pr.percent, discount: v.pr.fixedAmount != null ? st.fmt(v.pr.fixedAmount) : '', amount: v.pr.savings > 0 ? st.fmt(v.pr.savings) : '', min: shortMoney(p.currency || CURRENCY)(p.minSubtotal), price: v.pr.online != null ? st.fmt(v.pr.online) : '' };
       // Texts left at BRIX's English default show in the shopper's language ('' = none).
       if (v.pr.qualifies) {
         var title = p.offerTitle ? fill(bxText(p.offerTitle, 'storefront.pay.offer_title', '{percent}% off when you pay online', vars), vars) : '';
@@ -4246,7 +4271,7 @@
       var rest = '';
       var sr = '';
       if (isOnline) {
-        if (v.pr.qualifies && v.prepaid && v.prepaid.showBadge) top += '<span class="bxpay-badge">' + esc(bxT('storefront.cod.save_percent', 'Save {percent}%', { percent: Number(v.pr.percent) })) + '</span>';
+        if (v.pr.qualifies && v.prepaid && v.prepaid.showBadge) top += '<span class="bxpay-badge">' + esc(saveBadge(v.pr)) + '</span>';
         if (description) rest += '<span class="bxpay-d">' + esc(description) + '</span>';
         if (line && pp.layout.bannerPlacement === 'in_online_card') rest += '<span class="bxpay-o">' + esc(line.title) + '</span>';
         if (v.pr.online != null) {
@@ -4381,7 +4406,7 @@
         }
         if (!st.offerViewed && v.pr.qualifies && v.shown.online) {
           st.offerViewed = true;
-          track('brix_prepaid_offer_viewed', { percent: Number(v.pr.percent) });
+          track('brix_prepaid_offer_viewed', prepaidTrack(v.pr));
         }
       }
       st.last = v;
@@ -4428,7 +4453,7 @@
         var sel = selection();
         if (!/^\d+$/.test(sel.variantId) || (cod && cod.disabled) || (online && online.disabled)) return;
         if (online) {
-          if (v && v.pr.qualifies) track('brix_prepaid_offer_clicked', { percent: Number(v.pr.percent) });
+          if (v && v.pr.qualifies) track('brix_prepaid_offer_clicked', prepaidTrack(v.pr));
           // Buy now: a checkout with just this item, where Shopify applies the
           // prepaid discount (Shiprocket shops: Shiprocket with a code for it).
           payOnlineItems([sel], { prepaid: Boolean(v && v.pr.qualifies) });
@@ -4497,7 +4522,7 @@
           var customs = customBuyNows(st.cfg);
           var hit = customs.filter(function (c) { return path.indexOf(c) >= 0; })[0];
           if (!(hit || path.indexOf(st.buyNow) >= 0 || (e.target.closest && e.target.closest(BUY_NOW) === st.buyNow))) return;
-          if (v.pr.qualifies) track('brix_prepaid_offer_clicked', { percent: Number(v.pr.percent) });
+          if (v.pr.qualifies) track('brix_prepaid_offer_clicked', prepaidTrack(v.pr));
           var text = customs.length ? (hit || st.buyNow) : nativeButton(st.buyNow);
           if (!shiprocketOn() || !text || path.indexOf(text) < 0 || v.soldOut) return;
           var sel = selection();

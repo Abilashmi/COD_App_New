@@ -26,7 +26,7 @@
  */
 import crypto from 'node:crypto';
 import { newBoxCode } from './combo-box-code.server';
-import { prepaidDiscountLive } from '../utils/product-payment.shared.js';
+import { parsePrepaidAmount, prepaidDiscountLive } from '../utils/product-payment.shared.js';
 
 export const PREPAID_CODE_TITLE_PREFIX = 'BRIX-PREPAID-CODE';
 export const PREPAID_CODE_TTL_MS = 2 * 60 * 60 * 1000;
@@ -48,13 +48,16 @@ async function gql(admin, query, variables) {
 export function prepaidOffer(settings, runtime, planLive) {
   const verified = runtime?.prepaid;
   if (!prepaidDiscountLive(settings?.productPayment, planLive) || verified?.verified !== true) return null;
-  const percent = Number(verified.percent);
-  if (!Number.isFinite(percent) || percent < 1 || percent > 50) return null;
+  // A fixed amount (shop currency) or a percentage; the type is what Shopify has.
+  const fixed = verified.type === 'fixed';
+  const amount = fixed ? parsePrepaidAmount(verified.amount) : null;
+  const percent = fixed ? 0 : Number(verified.percent);
+  if (fixed ? amount === null : (!Number.isFinite(percent) || percent < 1 || percent > 50)) return null;
   const excludedCollections = (Array.isArray(verified.excludedCollections) ? verified.excludedCollections : [])
     .map(String).filter((id) => /^\d+$/.test(id));
   const excludedProducts = (Array.isArray(verified.excludedProducts) ? verified.excludedProducts : [])
     .map(String).filter((id) => /^\d+$/.test(id));
-  return { percent, minSubtotal: Math.max(0, Number(verified.minSubtotal) || 0), maxDiscount: Math.max(0, Number(verified.maxDiscount) || 0), excludedCollections, excludedProducts };
+  return { ...(fixed ? { type: 'fixed', amount } : {}), percent, minSubtotal: Math.max(0, Number(verified.minSubtotal) || 0), maxDiscount: fixed ? 0 : Math.max(0, Number(verified.maxDiscount) || 0), excludedCollections, excludedProducts };
 }
 
 const toVariantGid = (id) => `gid://shopify/ProductVariant/${id}`;
@@ -132,8 +135,13 @@ export async function createPrepaidCode(admin, { offer, items, gifts = [], rewar
   // Same as the Function: X%, but never more than the cap.
   let savingMinor = 0;
   if (offer && prepaid !== false && subtotalMinor > 0 && !(offer.minSubtotal > 0 && subtotalMinor < Math.round(offer.minSubtotal * 100))) {
-    const capMinor = offer.maxDiscount > 0 ? Math.round(offer.maxDiscount * 100) : Infinity;
-    savingMinor = Math.min(Math.round((subtotalMinor * offer.percent) / 100), capMinor);
+    if (offer.type === 'fixed') {
+      // A set amount, never more than the lines it covers.
+      savingMinor = Math.min(Math.round(offer.amount * 100), subtotalMinor);
+    } else {
+      const capMinor = offer.maxDiscount > 0 ? Math.round(offer.maxDiscount * 100) : Infinity;
+      savingMinor = Math.min(Math.round((subtotalMinor * offer.percent) / 100), capMinor);
+    }
   }
 
   const giftLines = wantGifts ? gifts.map((g) => {
@@ -184,5 +192,5 @@ export async function createPrepaidCode(admin, { offer, items, gifts = [], rewar
   if (errors.length || !data?.discountCodeBasicCreate?.codeDiscountNode?.id) {
     throw new Error(`discountCodeBasicCreate failed: ${JSON.stringify(errors).slice(0, 300)}`);
   }
-  return { code, percent: savingMinor > 0 ? offer.percent : null, amount, endsAt, gifts: covered.length };
+  return { code, percent: savingMinor > 0 && offer.type !== 'fixed' ? offer.percent : null, amount, endsAt, gifts: covered.length };
 }

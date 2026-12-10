@@ -120,10 +120,15 @@ export const DEFAULT_PRODUCT_PAYMENT = Object.freeze({
     // shows the online price, the store's checkout gives the discount itself
     // (e.g. Shiprocket's own prepaid offer).
     createDiscount: true,
-    // true = BRIX's discount also combines with other order discounts (a
-    // coupon code or another automatic order discount) that allow it; false =
-    // Shopify gives the shopper only the bigger of the two.
-    combineDiscounts: false,
+    // true = BRIX's discount may combine with the store's own automatic /
+    // code ORDER discounts (both must also allow it in Shopify). false (the
+    // default, as before) = against another order discount Shopify keeps the
+    // better one.
+    stackWithDiscounts: false,
+    // 'percent' = X% of the order (with the optional cap); 'fixed' = a set
+    // amount (shop currency) off the order, never more than the order itself.
+    type: 'percent',
+    amount: 100,
     percent: 10,
     title: 'Prepaid discount', // the discount's name in Shopify checkout
     minSubtotal: 0, // 0 = no minimum
@@ -185,6 +190,26 @@ export function parsePrepaidPercent(value) {
   return round2(n);
 }
 
+export const PREPAID_AMOUNT_MAX = 1000000;
+
+/** A valid fixed prepaid amount (more than 0, shop currency, at most 2 decimals), else null. */
+export function parsePrepaidAmount(value) {
+  if (value === '' || value === null || value === undefined || typeof value === 'boolean') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0 || n > PREPAID_AMOUNT_MAX) return null;
+  const r = round2(n);
+  return r > 0 ? r : null;
+}
+
+/** The offer's kind: 'fixed' only when asked for, so every older config stays a percentage. */
+export const prepaidType = (prepaid) => (prepaid && prepaid.type === 'fixed' ? 'fixed' : 'percent');
+
+/** The offer has a valid value for its kind: 1-50% or a fixed amount. */
+export function prepaidHasValue(prepaid) {
+  if (!prepaid) return false;
+  return prepaidType(prepaid) === 'fixed' ? parsePrepaidAmount(prepaid.amount) !== null : parsePrepaidPercent(prepaid.percent) !== null;
+}
+
 /** A non-negative money amount (2 decimals), else null. '' / 0 = no minimum. */
 export function parseMinSubtotal(value) {
   if (value === '' || value === null || value === undefined) return 0;
@@ -227,12 +252,15 @@ export function sanitizeProductPayment(patch, base = DEFAULT_PRODUCT_PAYMENT) {
   const prepaid = sub('prepaid');
   const pp = subPatch('prepaid');
   const basePercent = parsePrepaidPercent(prepaid.percent) ?? d.prepaid.percent;
+  const baseAmount = parsePrepaidAmount(prepaid.amount) ?? d.prepaid.amount;
   const baseMin = parseMinSubtotal(prepaid.minSubtotal) ?? 0;
   const baseMax = parseMinSubtotal(prepaid.maxDiscount) ?? 0;
   const outPrepaid = {
     enabled: bool(pp.enabled, bool(prepaid.enabled, false)),
     createDiscount: bool(pp.createDiscount, bool(prepaid.createDiscount, true)),
-    combineDiscounts: bool(pp.combineDiscounts, bool(prepaid.combineDiscounts, false)),
+    stackWithDiscounts: bool(pp.stackWithDiscounts, bool(prepaid.stackWithDiscounts, false)),
+    type: pickEnum(pp.type, ['percent', 'fixed'], pickEnum(prepaid.type, ['percent', 'fixed'], 'percent')),
+    amount: 'amount' in pp ? (parsePrepaidAmount(pp.amount) ?? baseAmount) : baseAmount,
     percent: 'percent' in pp ? (parsePrepaidPercent(pp.percent) ?? basePercent) : basePercent,
     title: cleanText(pp.title ?? prepaid.title, d.prepaid.title, L.title),
     minSubtotal: 'minSubtotal' in pp ? (parseMinSubtotal(pp.minSubtotal) ?? baseMin) : baseMin,
@@ -305,7 +333,7 @@ export function prepaidUsable(productPayment) {
 
 function prepaidOn(productPayment, planLive) {
   const pp = productPayment || {};
-  return Boolean(planLive && prepaidUsable(pp) && pp.prepaid?.enabled && parsePrepaidPercent(pp.prepaid.percent));
+  return Boolean(planLive && prepaidUsable(pp) && pp.prepaid?.enabled && prepaidHasValue(pp.prepaid));
 }
 
 /** BRIX's own Shopify discount is on (the Function gives it). */
@@ -330,20 +358,26 @@ export function prepaidShowOnly(productPayment, planLive) {
 export function productPaymentPricing({ unitPrice, quantity = 1, prepaid = null, codFee = 0, currencyMatches = true }) {
   const qty = Math.max(1, Math.trunc(Number(quantity)) || 1);
   const subtotal = round2((Number(unitPrice) || 0) * qty);
-  const percent = prepaid ? parsePrepaidPercent(prepaid.percent) : null;
+  const fixed = prepaid ? prepaidType(prepaid) === 'fixed' : false;
+  const amount = fixed ? parsePrepaidAmount(prepaid.amount) : null;
+  const percent = prepaid && !fixed ? parsePrepaidPercent(prepaid.percent) : null;
+  const offered = fixed ? amount !== null : Boolean(percent);
   const min = prepaid ? Number(prepaid.minSubtotal) || 0 : 0;
-  const cap = prepaid ? Number(prepaid.maxDiscount) || 0 : 0;
-  // A cap is in the shop currency: like the minimum, never promised in another one.
-  const minMet = (min > 0 || cap > 0) && !currencyMatches ? false : min > 0 ? subtotal >= min : true;
-  const qualifies = Boolean(percent) && subtotal > 0 && minMet;
-  const full = qualifies ? round2((subtotal * percent) / 100) : 0;
+  const cap = prepaid && !fixed ? Number(prepaid.maxDiscount) || 0 : 0;
+  // A cap, a fixed amount and the minimum are in the shop currency: never promised in another one.
+  const minMet = (min > 0 || cap > 0 || fixed) && !currencyMatches ? false : min > 0 ? subtotal >= min : true;
+  const qualifies = offered && subtotal > 0 && minMet;
+  // A fixed amount never takes off more than the order itself.
+  const full = qualifies ? (fixed ? Math.min(amount, subtotal) : round2((subtotal * percent) / 100)) : 0;
   const savings = cap > 0 ? Math.min(full, round2(cap)) : full;
   const fee = round2(codFee);
   return {
     subtotal,
     percent,
+    // Fixed offers: the set amount (null for a percentage).
+    fixedAmount: fixed ? amount : null,
     qualifies,
-    minMissing: Boolean(percent) && min > 0 && !minMet,
+    minMissing: offered && min > 0 && !minMet,
     savings,
     online: round2(subtotal - savings),
     cod: subtotal,
@@ -352,12 +386,19 @@ export function productPaymentPricing({ unitPrice, quantity = 1, prepaid = null,
   };
 }
 
-/** Fill {percent} {amount} {min} {price} in merchant text. */
-export function fillPaymentText(template, { percent, amount, min, price }) {
+/**
+ * Fill {percent} {discount} {amount} {min} {price} in merchant text.
+ * `discount` = how the offer is worded ("10%" or the fixed "₹100"; given for a
+ * fixed offer, where {percent}% in older texts reads as the amount instead).
+ */
+export function fillPaymentText(template, { percent, amount, min, price, discount }) {
   const pct = percent != null ? String(Number(percent)) : '';
+  const word = discount != null && discount !== '' ? String(discount) : (pct ? `${pct}%` : '');
+  const fixedWord = percent == null && word !== '';
   return String(template || '')
-    .replace(/\{percent\}/g, pct)
-    .replace(/\{amount\}/g, amount != null && amount !== '' ? amount : `${pct}%`)
+    .replace(fixedWord ? /\{percent\}%?/g : /\{percent\}/g, fixedWord ? word : pct)
+    .replace(/\{discount\}/g, word)
+    .replace(/\{amount\}/g, amount != null && amount !== '' ? amount : word)
     .replace(/\{min\}/g, min != null ? min : '')
     .replace(/\{price\}/g, price != null ? price : '')
     .replace(/\s+/g, ' ')
@@ -365,8 +406,8 @@ export function fillPaymentText(template, { percent, amount, min, price }) {
 }
 
 /** "Save 10%" — the badge, and the suffix on the Buy button. */
-export function savingsBadge(percent) {
-  return `Save ${Number(percent)}%`;
+export function savingsBadge(percent, fixedText) {
+  return percent == null && fixedText ? `Save ${fixedText}` : `Save ${Number(percent)}%`;
 }
 
 /**
@@ -379,7 +420,7 @@ export function onlineButtonLabel(baseText, pricing, prepaid, format = String) {
   const base = String(baseText || DEFAULT_PRODUCT_PAYMENT.online.buttonText).trim();
   if (hasPriceTags(base)) return fillPriceTags(base, paymentPriceValues(pricing), format);
   if (!pricing?.qualifies || !prepaid?.showBadge) return base;
-  return `${base} · ${savingsBadge(pricing.percent)}`;
+  return `${base} · ${savingsBadge(pricing.percent, pricing.fixedAmount != null ? format(pricing.fixedAmount) : '')}`;
 }
 
 /** Which payment cards show: { online, cod } — both false = no selector at all. */

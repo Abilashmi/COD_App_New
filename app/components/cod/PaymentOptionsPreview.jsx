@@ -128,7 +128,7 @@ export function PaymentOptionsScreen({ settings, money, phone, codHere = true })
   let method = picked && shown[picked] && !(picked === 'cod' && codReason && shown.online) ? picked : initialPaymentMethod(pp, shown);
   if (method === 'cod' && codReason && shown.online) method = 'online';
 
-  const vars = { percent: pr.percent, amount: pr.savings > 0 ? money(pr.savings) : '', min: money(prepaid?.minSubtotal || 0), price: money(pr.online) };
+  const vars = { percent: pr.percent, discount: pr.fixedAmount != null ? money(pr.fixedAmount) : '', amount: pr.savings > 0 ? money(pr.savings) : '', min: money(prepaid?.minSubtotal || 0), price: money(pr.online) };
   let line = null;
   if (prepaid && pp.layout.showBanner) {
     if (pr.qualifies) line = { title: fillPaymentText(prepaid.offerTitle, vars), sub: prepaid.offerDescription ? fillPaymentText(prepaid.offerDescription, vars) : '' };
@@ -166,7 +166,7 @@ export function PaymentOptionsScreen({ settings, money, phone, codHere = true })
         <span className="bxpay-main">
           <span className="bxpay-top">
             <b className="bxpay-l">{conf.label}</b>
-            {online && pr.qualifies && prepaid?.showBadge && <span className="bxpay-badge">{`Save ${Number(pr.percent)}%`}</span>}
+            {online && pr.qualifies && prepaid?.showBadge && <span className="bxpay-badge">{pr.fixedAmount != null ? `Save ${money(pr.fixedAmount)}` : `Save ${Number(pr.percent)}%`}</span>}
           </span>
           {conf.description && <span className="bxpay-d">{conf.description}</span>}
           {online && line && where === 'in_online_card' && <span className="bxpay-o">{line.title}</span>}
